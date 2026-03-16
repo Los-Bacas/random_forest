@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Árboles de Decisión & Random Forest — Titanic</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&family=Playfair+Display:ital,wght@0,700;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: #050b14;
+    --deep: #091525;
+    --ocean: #0d2137;
+    --steel: #1a3a54;
+    --mist: #2c5f82;
+    --ice: #4e9fc4;
+    --foam: #8ecfe6;
+    --glow: #00d4ff;
+    --gold: #c9a84c;
+    --amber: #e8c060;
+    --rust: #c0392b;
+    --sage: #2ecc71;
+    --white: #e8f4f8;
+    --gray: #8bb0c4;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--night);
+    color: var(--white);
+    font-family: 'Inter', sans-serif;
+    overflow-x: hidden;
+  }
+
+  /* ── NOISE OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px 200px;
+    pointer-events: none; z-index: 0; opacity: .6;
+  }
+
+  /* ── HERO ── */
+  .hero {
+    position: relative;
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    overflow: hidden;
+    background: radial-gradient(ellipse 80% 60% at 50% 0%, #0a2d4a 0%, var(--night) 70%);
+  }
+
+  .hero-waves {
+    position: absolute; bottom: 0; left: 0; width: 100%;
+    height: 220px; overflow: hidden; z-index: 1;
+  }
+  .hero-waves svg { width: 200%; animation: wave 12s linear infinite; }
+  @keyframes wave { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+  .ship-icon {
+    font-size: 5rem; margin-bottom: 1rem;
+    animation: float 4s ease-in-out infinite;
+    filter: drop-shadow(0 0 30px rgba(0,212,255,.35));
+    position: relative; z-index: 2;
+  }
+  @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-14px)} }
+
+  .hero-label {
+    font-family: 'DM Mono', monospace;
+    font-size: .75rem; letter-spacing: .25em;
+    color: var(--glow); text-transform: uppercase;
+    opacity: .8; margin-bottom: .75rem; z-index: 2;
+    animation: fadeUp .8s ease both;
+  }
+  .hero-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(3rem, 8vw, 7rem);
+    line-height: 1; letter-spacing: .05em;
+    text-align: center; z-index: 2;
+    background: linear-gradient(135deg, var(--foam) 0%, var(--glow) 50%, var(--gold) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    animation: fadeUp .9s .15s ease both;
+  }
+  .hero-sub {
+    font-family: 'Playfair Display', serif;
+    font-style: italic; font-size: 1.25rem;
+    color: var(--gray); margin-top: .75rem; z-index: 2;
+    animation: fadeUp 1s .3s ease both;
+  }
+
+  .hero-meta {
+    display: flex; gap: 2.5rem; margin-top: 2.5rem; z-index: 2;
+    animation: fadeUp 1s .45s ease both;
+  }
+  .meta-item { text-align: center; }
+  .meta-val {
+    font-family: 'Bebas Neue', monospace;
+    font-size: 2rem; color: var(--glow);
+    display: block;
+  }
+  .meta-lbl {
+    font-size: .7rem; letter-spacing: .15em;
+    text-transform: uppercase; color: var(--gray);
+  }
+
+  .scroll-cue {
+    position: absolute; bottom: 2.5rem;
+    left: 50%; transform: translateX(-50%);
+    font-size: .7rem; letter-spacing: .2em;
+    color: var(--gray); z-index: 3;
+    animation: bounce 2s ease infinite;
+  }
+  @keyframes bounce { 0%,100%{transform:translateX(-50%) translateY(0)} 50%{transform:translateX(-50%) translateY(8px)} }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(24px)} to{opacity:1;transform:translateY(0)} }
+
+  /* ── NAV TABS ── */
+  .nav-bar {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(5,11,20,.92);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid rgba(78,159,196,.2);
+    display: flex; justify-content: center;
+    padding: .75rem 1rem; gap: .5rem;
+    flex-wrap: wrap;
+  }
+  .nav-btn {
+    font-family: 'DM Mono', monospace;
+    font-size: .7rem; letter-spacing: .12em;
+    text-transform: uppercase;
+    padding: .45rem 1.1rem; border: 1px solid var(--steel);
+    background: transparent; color: var(--gray);
+    cursor: pointer; border-radius: 2px;
+    transition: all .25s;
+  }
+  .nav-btn:hover, .nav-btn.active {
+    border-color: var(--glow); color: var(--glow);
+    background: rgba(0,212,255,.07);
+  }
+
+  /* ── SECTIONS ── */
+  .section {
+    display: none; padding: 5rem 1.5rem;
+    max-width: 1100px; margin: 0 auto;
+    animation: fadeUp .5s ease both;
+  }
+  .section.active { display: block; }
+
+  .sec-eyebrow {
+    font-family: 'DM Mono', monospace;
+    font-size: .7rem; letter-spacing: .25em;
+    color: var(--glow); text-transform: uppercase;
+    margin-bottom: .5rem;
+  }
+  .sec-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(2.2rem, 5vw, 3.8rem);
+    letter-spacing: .05em; line-height: 1;
+    margin-bottom: 1.5rem;
+    background: linear-gradient(to right, var(--white), var(--foam));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .sec-desc {
+    font-size: 1rem; line-height: 1.75;
+    color: var(--gray); max-width: 680px;
+    margin-bottom: 3rem;
+  }
+
+  /* ── CARDS ── */
+  .card-grid { display: grid; gap: 1.25rem; }
+  .card-grid-2 { grid-template-columns: repeat(auto-fit, minmax(280px,1fr)); }
+  .card-grid-3 { grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); }
+
+  .card {
+    background: var(--deep);
+    border: 1px solid var(--steel);
+    border-radius: 4px; padding: 1.75rem;
+    position: relative; overflow: hidden;
+    transition: border-color .3s, transform .3s;
+  }
+  .card::before {
+    content: ''; position: absolute; top: 0; left: 0;
+    width: 3px; height: 100%;
+    background: linear-gradient(180deg, var(--glow), var(--gold));
+  }
+  .card:hover { border-color: var(--ice); transform: translateY(-3px); }
+
+  .card-icon { font-size: 2rem; margin-bottom: .75rem; }
+  .card-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.4rem; letter-spacing: .05em;
+    color: var(--foam); margin-bottom: .5rem;
+  }
+  .card-text { font-size: .88rem; line-height: 1.7; color: var(--gray); }
+
+  /* ── PIPELINE ── */
+  .pipeline {
+    display: flex; align-items: stretch;
+    gap: 0; flex-wrap: wrap; margin: 2rem 0;
+  }
+  .pipe-step {
+    flex: 1; min-width: 140px;
+    background: var(--deep);
+    border: 1px solid var(--steel);
+    padding: 1.5rem 1.25rem; text-align: center;
+    position: relative;
+    transition: background .3s;
+  }
+  .pipe-step:hover { background: var(--ocean); }
+  .pipe-step:not(:last-child)::after {
+    content: '▶';
+    position: absolute; right: -14px; top: 50%;
+    transform: translateY(-50%);
+    color: var(--glow); font-size: .9rem; z-index: 2;
+  }
+  .pipe-num {
+    font-family: 'Bebas Neue', monospace;
+    font-size: 2.2rem; color: var(--glow); display: block;
+  }
+  .pipe-label {
+    font-size: .75rem; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--gray);
+    margin-top: .25rem;
+  }
+
+  /* ── FEATURE IMPORTANCE CHART ── */
+  .feat-chart { margin-top: 2rem; }
+  .feat-row {
+    display: flex; align-items: center;
+    gap: 1rem; margin-bottom: .9rem;
+    opacity: 0; transform: translateX(-20px);
+    transition: opacity .5s, transform .5s;
+  }
+  .feat-row.visible { opacity: 1; transform: translateX(0); }
+  .feat-name {
+    font-family: 'DM Mono', monospace;
+    font-size: .78rem; width: 85px;
+    color: var(--foam); flex-shrink: 0;
+  }
+  .feat-bar-wrap {
+    flex: 1; background: var(--steel);
+    height: 22px; border-radius: 2px; overflow: hidden;
+  }
+  .feat-bar {
+    height: 100%; border-radius: 2px;
+    background: linear-gradient(90deg, var(--mist), var(--glow));
+    width: 0; transition: width 1s cubic-bezier(.22,.61,.36,1);
+    position: relative;
+  }
+  .feat-bar::after {
+    content: attr(data-pct);
+    position: absolute; right: 8px; top: 50%;
+    transform: translateY(-50%);
+    font-family: 'DM Mono', monospace;
+    font-size: .7rem; color: var(--night);
+    font-weight: 500;
+  }
+
+  /* ── CONFUSION MATRIX ── */
+  .cm-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: .5rem; max-width: 380px; margin: 1.5rem 0;
+  }
+  .cm-cell {
+    aspect-ratio: 1; display: flex;
+    flex-direction: column; align-items: center;
+    justify-content: center; border-radius: 3px;
+    transition: transform .2s;
+  }
+  .cm-cell:hover { transform: scale(1.04); }
+  .cm-tp { background: rgba(46,204,113,.22); border: 1px solid rgba(46,204,113,.45); }
+  .cm-tn { background: rgba(46,204,113,.22); border: 1px solid rgba(46,204,113,.45); }
+  .cm-fp { background: rgba(192,57,43,.22); border: 1px solid rgba(192,57,43,.45); }
+  .cm-fn { background: rgba(192,57,43,.22); border: 1px solid rgba(192,57,43,.45); }
+  .cm-val {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2.6rem; color: var(--white);
+  }
+  .cm-lbl { font-size: .7rem; letter-spacing: .12em; color: var(--gray); }
+
+  /* ── METRICS GRID ── */
+  .metric-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 1rem; margin: 2rem 0;
+  }
+  .metric-card {
+    background: var(--deep);
+    border: 1px solid var(--steel);
+    border-radius: 4px; padding: 1.5rem;
+    text-align: center; position: relative;
+    overflow: hidden;
+  }
+  .metric-card::after {
+    content: '';
+    position: absolute; bottom: 0; left: 0;
+    width: 100%; height: 3px;
+  }
+  .metric-card.blue::after { background: var(--glow); }
+  .metric-card.gold::after { background: var(--gold); }
+  .metric-card.green::after { background: var(--sage); }
+  .metric-val {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 3rem; display: block;
+    background: linear-gradient(135deg, var(--foam), var(--glow));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .metric-card.gold .metric-val {
+    background: linear-gradient(135deg, var(--amber), var(--gold));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .metric-card.green .metric-val {
+    background: linear-gradient(135deg, #56eea0, var(--sage));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .metric-name {
+    font-size: .72rem; letter-spacing: .15em;
+    text-transform: uppercase; color: var(--gray);
+    margin-top: .25rem;
+  }
+
+  /* ── ROC CANVAS ── */
+  .roc-wrap {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem; align-items: start;
+    margin-top: 2rem;
+  }
+  canvas#roc { width: 100%; border-radius: 4px; }
+
+  /* ── COMPARISON TABLE ── */
+  .comp-table {
+    width: 100%; border-collapse: collapse;
+    font-size: .88rem; margin-top: 2rem;
+  }
+  .comp-table th {
+    font-family: 'DM Mono', monospace;
+    font-size: .7rem; letter-spacing: .15em;
+    text-transform: uppercase; padding: .9rem 1.25rem;
+    background: var(--ocean); color: var(--glow);
+    text-align: left; border-bottom: 1px solid var(--steel);
+  }
+  .comp-table td {
+    padding: .85rem 1.25rem;
+    border-bottom: 1px solid rgba(26,58,84,.6);
+    color: var(--gray);
+  }
+  .comp-table tr:hover td { background: rgba(13,33,55,.6); }
+  .winner { color: var(--sage) !important; font-weight: 500; }
+  .loser  { color: rgba(139,176,196,.5) !important; }
+
+  /* ── TREE DIAGRAM ── */
+  .tree-svg-wrap { overflow-x: auto; margin: 2rem 0; }
+  .tree-svg-wrap svg { min-width: 500px; }
+
+  /* ── CONCLUSION PILLS ── */
+  .pill-list { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+  .pill {
+    background: var(--ocean);
+    border: 1px solid var(--steel);
+    border-radius: 999px; padding: .4rem 1.1rem;
+    font-size: .8rem; color: var(--foam);
+    transition: all .2s;
+  }
+  .pill:hover { background: var(--steel); border-color: var(--glow); color: var(--glow); }
+
+  /* ── DIVIDERS ── */
+  .rule {
+    width: 60px; height: 2px;
+    background: linear-gradient(to right, var(--glow), transparent);
+    margin: 1.25rem 0;
+  }
+
+  /* ── CODE BLOCK ── */
+  .code-block {
+    background: #080f1a;
+    border: 1px solid var(--steel);
+    border-left: 3px solid var(--glow);
+    border-radius: 4px; padding: 1.5rem;
+    font-family: 'DM Mono', monospace;
+    font-size: .8rem; line-height: 1.8;
+    color: var(--gray); overflow-x: auto;
+    margin: 1.5rem 0;
+  }
+  .kw { color: var(--glow); }
+  .fn { color: var(--amber); }
+  .str { color: var(--sage); }
+  .cm { color: rgba(139,176,196,.5); }
+
+  /* ── FOOTER ── */
+  footer {
+    text-align: center; padding: 3rem 1rem;
+    font-family: 'DM Mono', monospace;
+    font-size: .7rem; letter-spacing: .15em;
+    color: rgba(139,176,196,.4);
+    border-top: 1px solid var(--steel);
+  }
+
+  /* ── TOOLTIP ── */
+  .tip {
+    position: relative; cursor: help;
+    border-bottom: 1px dashed var(--glow);
+    color: var(--foam);
+  }
+  .tip::after {
+    content: attr(data-tip);
+    position: absolute; bottom: 130%; left: 50%;
+    transform: translateX(-50%);
+    background: var(--steel); color: var(--white);
+    font-size: .73rem; padding: .5rem .9rem;
+    border-radius: 3px; white-space: nowrap;
+    opacity: 0; pointer-events: none;
+    transition: opacity .2s; z-index: 99;
+  }
+  .tip:hover::after { opacity: 1; }
+
+  @media (max-width: 640px) {
+    .roc-wrap { grid-template-columns: 1fr; }
+    .pipe-step:not(:last-child)::after { display: none; }
+    .pipeline { gap: .5rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════ HERO ═══════════ -->
+<section class="hero" id="top">
+  <div class="hero-label">Taller de Evaluación · LOS BACAS · Inteligencia Artificial</div>
+  <div class="ship-icon">🚢</div>
+  <h1 class="hero-title">Árboles de Decisión<br>&amp; Random Forest</h1>
+  <p class="hero-sub">Clasificación de supervivencia · Dataset Titanic</p>
+  <div style="display:flex;gap:1.25rem;margin-top:1.1rem;flex-wrap:wrap;justify-content:center;z-index:2;animation:fadeUp 1s .4s ease both;">
+    <div style="display:flex;align-items:center;gap:.55rem;background:rgba(13,33,55,.75);border:1px solid rgba(78,159,196,.35);border-radius:3px;padding:.45rem 1rem;">
+      <span style="font-size:1rem;">👤</span>
+      <span style="font-family:'DM Mono',monospace;font-size:.78rem;color:var(--foam);letter-spacing:.04em;">Baca Vivanco Sergio Sebastian</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:.55rem;background:rgba(13,33,55,.75);border:1px solid rgba(78,159,196,.35);border-radius:3px;padding:.45rem 1rem;">
+      <span style="font-size:1rem;">👤</span>
+      <span style="font-family:'DM Mono',monospace;font-size:.78rem;color:var(--foam);letter-spacing:.04em;">Delgado Ccorihuaman Hamlet</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:.55rem;background:rgba(13,33,55,.75);border:1px solid rgba(78,159,196,.35);border-radius:3px;padding:.45rem 1rem;">
+      <span style="font-size:1rem;">👤</span>
+      <span style="font-family:'DM Mono',monospace;font-size:.78rem;color:var(--foam);letter-spacing:.04em;">Virrueta Baca Flavio Sebastian</span>
+    </div>
+  </div>
+  <div class="hero-meta">
+    <div class="meta-item"><span class="meta-val">891</span><span class="meta-lbl">Pasajeros</span></div>
+    <div class="meta-item"><span class="meta-val">7</span><span class="meta-lbl">Features</span></div>
+    <div class="meta-item"><span class="meta-val">82%</span><span class="meta-lbl">Accuracy RF</span></div>
+    <div class="meta-item"><span class="meta-val">0.87</span><span class="meta-lbl">AUC-ROC</span></div>
+  </div>
+  <div class="scroll-cue">↓ EXPLORAR</div>
+  <div class="hero-waves">
+    <svg viewBox="0 0 1440 220" xmlns="http://www.w3.org/2000/svg">
+      <path fill="rgba(9,21,37,0.9)" d="M0,160 C360,80 720,220 1080,140 C1260,100 1360,180 1440,160 L1440,220 L0,220 Z"/>
+      <path fill="rgba(5,11,20,0.7)" d="M0,180 C300,120 600,210 900,170 C1100,145 1300,195 1440,180 L1440,220 L0,220 Z"/>
+      <path fill="rgba(9,21,37,1)" d="M0,200 C400,160 800,215 1200,195 L1440,200 L1440,220 L0,220 Z"/>
+    </svg>
+  </div>
+</section>
+
+<!-- ═══════════ NAV ═══════════ -->
+<nav class="nav-bar">
+  <button class="nav-btn active" onclick="show('intro', this)">01 · Intro</button>
+  <button class="nav-btn" onclick="show('preproc', this)">02 · Preprocesamiento</button>
+  <button class="nav-btn" onclick="show('models', this)">03 · Modelos</button>
+  <button class="nav-btn" onclick="show('eval', this)">04 · Evaluación</button>
+  <button class="nav-btn" onclick="show('compare', this)">05 · Comparativa</button>
+  <button class="nav-btn" onclick="show('conclusion', this)">06 · Conclusiones</button>
+</nav>
+
+<!-- ═══════════ 01 · INTRODUCCIÓN ═══════════ -->
+<section class="section active" id="intro">
+  <div class="sec-eyebrow">01 · Introducción</div>
+  <h2 class="sec-title">El Desafío<br>Titanic</h2>
+  <div class="rule"></div>
+  <p class="sec-desc">
+    El hundimiento del RMS Titanic en 1912 dejó 1.502 muertos de 2.224 pasajeros. Este dataset icónico plantea un problema de <strong>clasificación binaria</strong>: predecir si un pasajero sobrevivió (1) o no (0) en función de sus características sociodemográficas.
+  </p>
+
+  <div class="card-grid card-grid-3">
+    <div class="card">
+      <div class="card-icon">🎯</div>
+      <div class="card-title">Problema</div>
+      <div class="card-text">Clasificación binaria: predecir la variable <code style="color:var(--glow)">Survived</code> (0 = No, 1 = Sí) a partir de 7 características del pasajero.</div>
+    </div>
+    <div class="card">
+      <div class="card-icon">📦</div>
+      <div class="card-title">Dataset</div>
+      <div class="card-text">891 filas, 12 columnas originales. Variables como clase, sexo, edad, tarifa y puerto de embarque determinan la supervivencia.</div>
+    </div>
+    <div class="card">
+      <div class="card-icon">⚡</div>
+      <div class="card-title">Desafíos</div>
+      <div class="card-text">Valores faltantes en <code style="color:var(--glow)">Age</code> (~20%) y <code style="color:var(--glow)">Embarked</code> (~0.2%). Variables categóricas que requieren codificación. Dataset desbalanceado (38% sobrevivieron).</div>
+    </div>
+  </div>
+
+  <h3 style="font-family:'Bebas Neue';font-size:1.6rem;letter-spacing:.05em;color:var(--foam);margin:3rem 0 1rem;">Variables del Dataset</h3>
+  <div class="card-grid card-grid-2">
+    <div class="card">
+      <div class="card-title" style="font-size:1rem;margin-bottom:1rem;">📊 Features Utilizados</div>
+      <div style="display:flex;flex-direction:column;gap:.6rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:.5rem .75rem;background:var(--ocean);border-radius:3px;">
+          <span style="font-family:'DM Mono',monospace;font-size:.8rem;color:var(--glow)">Pclass</span>
+          <span style="font-size:.78rem;color:var(--gray)">Clase del pasajero (1ª, 2ª, 3ª)</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:.5rem .75rem;background:var(--ocean);border-radius:3px;">
+          <span style="font-family:'DM Mono',monospace;font-size:.8rem;color:var(--glow)">Sex</span>
+          <span style="font-size:.78rem;color:var(--gray)">Sexo (male=1, female=0)</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:.5rem .75rem;background:var(--ocean);border-radius:3px;">
+          <span style="font-family:'DM Mono',monospace;font-size:.8rem;color:var(--glow)">Age</span>
+          <span style="font-size:.78rem;color:var(--gray)">Edad del pasajero</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:.5rem .75rem;background:var(--ocean);border-radius:3px;">
+          <span style="font-family:'DM Mono',monospace;font-size:.8rem;color:var(--glow)">SibSp</span>
+          <span style="font-size:.78rem;color:var(--gray)">Hermanos/cónyuge a bordo</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:.5rem .75rem;background:var(--ocean);border-radius:3px;">
+          <span style="font-family:'DM Mono',monospace;font-size:.8rem;color:var(--glow)">Parch</span>
+          <span style="font-size:.78rem;color:var(--gray)">Padres/hijos a bordo</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:.5rem .75rem;background:var(--ocean);border-radius:3px;">
+          <span style="font-family:'DM Mono',monospace;font-size:.8rem;color:var(--glow)">Fare</span>
+          <span style="font-size:.78rem;color:var(--gray)">Tarifa del boleto (£)</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:.5rem .75rem;background:var(--ocean);border-radius:3px;">
+          <span style="font-family:'DM Mono',monospace;font-size:.8rem;color:var(--glow)">Embarked</span>
+          <span style="font-size:.78rem;color:var(--gray)">Puerto (C=0, Q=1, S=2)</span>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title" style="font-size:1rem;margin-bottom:1rem;">🎯 Variable Objetivo</div>
+      <div style="text-align:center;padding:2rem 0;">
+        <div style="display:flex;justify-content:center;gap:2.5rem;margin-bottom:2rem;">
+          <div style="text-align:center;">
+            <div style="width:80px;height:80px;border-radius:50%;background:rgba(192,57,43,.25);border:2px solid var(--rust);display:flex;align-items:center;justify-content:center;margin:0 auto .75rem;font-size:2rem;">💀</div>
+            <span style="font-family:'Bebas Neue';font-size:2.2rem;color:var(--rust)">549</span><br>
+            <span style="font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--gray)">No sobrevivió</span><br>
+            <span style="font-family:'DM Mono';font-size:.8rem;color:var(--rust)">61.6%</span>
+          </div>
+          <div style="text-align:center;">
+            <div style="width:80px;height:80px;border-radius:50%;background:rgba(46,204,113,.2);border:2px solid var(--sage);display:flex;align-items:center;justify-content:center;margin:0 auto .75rem;font-size:2rem;">🛟</div>
+            <span style="font-family:'Bebas Neue';font-size:2.2rem;color:var(--sage)">342</span><br>
+            <span style="font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--gray)">Sobrevivió</span><br>
+            <span style="font-family:'DM Mono';font-size:.8rem;color:var(--sage)">38.4%</span>
+          </div>
+        </div>
+        <div style="background:var(--ocean);border-radius:999px;height:10px;overflow:hidden;">
+          <div style="height:100%;width:61.6%;background:var(--rust);border-radius:999px 0 0 999px;"></div>
+        </div>
+        <div style="font-size:.72rem;color:var(--gray);margin-top:.5rem">Distribución de clases — leve desbalance</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 02 · PREPROCESAMIENTO ═══════════ -->
+<section class="section" id="preproc">
+  <div class="sec-eyebrow">02 · Preprocesamiento de Datos</div>
+  <h2 class="sec-title">Pipeline de<br>Datos</h2>
+  <div class="rule"></div>
+  <p class="sec-desc">
+    Antes de entrenar cualquier modelo, los datos deben limpiarse y transformarse. El preprocesamiento garantiza que el algoritmo reciba información de calidad.
+  </p>
+
+  <div class="pipeline">
+    <div class="pipe-step"><span class="pipe-num">1</span><div class="pipe-label">Carga & Exploración</div></div>
+    <div class="pipe-step"><span class="pipe-num">2</span><div class="pipe-label">Selección de Features</div></div>
+    <div class="pipe-step"><span class="pipe-num">3</span><div class="pipe-label">Valores Faltantes</div></div>
+    <div class="pipe-step"><span class="pipe-num">4</span><div class="pipe-label">Codificación</div></div>
+    <div class="pipe-step"><span class="pipe-num">5</span><div class="pipe-label">Train / Test Split</div></div>
+  </div>
+
+  <div class="card-grid card-grid-2" style="margin-top:2rem;">
+    <div class="card">
+      <div class="card-icon">🩹</div>
+      <div class="card-title">Manejo de Valores Faltantes</div>
+      <div class="card-text" style="margin-bottom:1rem;">Se utilizó <code style="color:var(--glow)">SimpleImputer(strategy='most_frequent')</code> que reemplaza los valores nulos con la <strong>moda</strong> de cada columna.</div>
+      <div style="display:flex;flex-direction:column;gap:.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:.82rem;">
+          <span style="color:var(--gray)"><code style="color:var(--glow)">Age</code> — 177 nulos</span>
+          <span style="color:var(--amber);font-family:'DM Mono',monospace;">≈ 19.9%</span>
+        </div>
+        <div style="height:6px;background:var(--steel);border-radius:3px;overflow:hidden;"><div style="height:100%;width:19.9%;background:var(--amber)"></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:.82rem;margin-top:.5rem;">
+          <span style="color:var(--gray)"><code style="color:var(--glow)">Embarked</code> — 2 nulos</span>
+          <span style="color:var(--sage);font-family:'DM Mono',monospace;">≈ 0.2%</span>
+        </div>
+        <div style="height:6px;background:var(--steel);border-radius:3px;overflow:hidden;"><div style="height:100%;width:0.2%;background:var(--sage)"></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-icon">🔤</div>
+      <div class="card-title">Codificación Categórica</div>
+      <div class="card-text" style="margin-bottom:1rem;">Variables de texto convertidas a números enteros con <code style="color:var(--glow)">LabelEncoder</code>:</div>
+      <div style="display:flex;gap:1.5rem;justify-content:center;margin-top:1rem;">
+        <div style="text-align:center;background:var(--ocean);padding:.75rem 1.25rem;border-radius:4px;">
+          <div style="font-family:'DM Mono';font-size:.75rem;color:var(--glow);margin-bottom:.4rem">Sex</div>
+          <div style="font-size:.8rem;color:var(--gray)">female → <span style="color:var(--foam)">0</span></div>
+          <div style="font-size:.8rem;color:var(--gray)">male → <span style="color:var(--foam)">1</span></div>
+        </div>
+        <div style="text-align:center;background:var(--ocean);padding:.75rem 1.25rem;border-radius:4px;">
+          <div style="font-family:'DM Mono';font-size:.75rem;color:var(--glow);margin-bottom:.4rem">Embarked</div>
+          <div style="font-size:.8rem;color:var(--gray)">C → <span style="color:var(--foam)">0</span></div>
+          <div style="font-size:.8rem;color:var(--gray)">Q → <span style="color:var(--foam)">1</span></div>
+          <div style="font-size:.8rem;color:var(--gray)">S → <span style="color:var(--foam)">2</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:1.25rem;">
+    <div class="card-icon">✂️</div>
+    <div class="card-title">División Train / Test</div>
+    <div style="display:flex;align-items:center;gap:2rem;flex-wrap:wrap;margin-top:1rem;">
+      <div style="flex:1;min-width:200px;">
+        <div style="height:40px;display:flex;border-radius:4px;overflow:hidden;margin-bottom:.75rem;">
+          <div style="width:80%;background:linear-gradient(to right,var(--mist),var(--ice));display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue';font-size:1.4rem;color:var(--night);">80% Entrenamiento</div>
+          <div style="width:20%;background:var(--gold);display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue';font-size:1rem;color:var(--night);">20%</div>
+        </div>
+        <div style="font-size:.8rem;color:var(--gray)">
+          <span style="color:var(--foam)">712 muestras</span> para entrenamiento ·
+          <span style="color:var(--amber)">179 muestras</span> para prueba
+        </div>
+      </div>
+      <div class="code-block" style="flex:1;min-width:260px;margin:0;">
+<span class="kw">from</span> sklearn.model_selection <span class="kw">import</span> <span class="fn">train_test_split</span>
+
+X_train, X_test, y_train, y_test = <span class="fn">train_test_split</span>(
+    X, y, test_size=<span class="str">0.2</span>, random_state=<span class="str">42</span>
+)
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 03 · MODELOS ═══════════ -->
+<section class="section" id="models">
+  <div class="sec-eyebrow">03 · Construcción de Modelos</div>
+  <h2 class="sec-title">Árbol de Decisión<br>&amp; Random Forest</h2>
+  <div class="rule"></div>
+  <p class="sec-desc">
+    Se construyeron y entrenaron dos modelos de clasificación, escalando desde un árbol individual hasta un ensamble de 100 árboles para comparar su rendimiento.
+  </p>
+
+  <div class="card-grid card-grid-2">
+    <!-- DECISION TREE -->
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;">
+        <span style="font-size:2rem;">🌲</span>
+        <div>
+          <div class="card-title" style="margin:0">Árbol de Decisión</div>
+          <div style="font-family:'DM Mono';font-size:.7rem;color:var(--glow)">DecisionTreeClassifier</div>
+        </div>
+      </div>
+      <div class="card-text" style="margin-bottom:1.25rem;">
+        Un árbol de decisión divide iterativamente el espacio de features mediante <span class="tip" data-tip="Impureza de Gini mide la probabilidad de clasificar erróneamente un elemento">criterio de impureza (Gini)</span>. Cada nodo hace una pregunta binaria sobre una variable.
+      </div>
+      <div style="display:flex;flex-direction:column;gap:.6rem;font-size:.82rem;">
+        <div style="display:flex;justify-content:space-between;padding:.4rem .7rem;background:var(--ocean);border-radius:3px;">
+          <span style="color:var(--gray)">criterion</span><span style="color:var(--foam);font-family:'DM Mono'">gini</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:.4rem .7rem;background:var(--ocean);border-radius:3px;">
+          <span style="color:var(--gray)">max_depth</span><span style="color:var(--foam);font-family:'DM Mono'">None (sin límite)</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:.4rem .7rem;background:var(--ocean);border-radius:3px;">
+          <span style="color:var(--gray)">random_state</span><span style="color:var(--foam);font-family:'DM Mono'">42</span>
+        </div>
+      </div>
+      <div style="margin-top:1rem;padding:.75rem;background:rgba(192,57,43,.1);border:1px solid rgba(192,57,43,.3);border-radius:3px;font-size:.8rem;color:var(--gray)">
+        ⚠️ Sin limitar la profundidad, el árbol puede <strong style="color:var(--amber)">sobreajustarse</strong> (overfitting) al memorizar los datos de entrenamiento.
+      </div>
+    </div>
+
+    <!-- RANDOM FOREST -->
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;">
+        <span style="font-size:2rem;">🌳</span>
+        <div>
+          <div class="card-title" style="margin:0">Random Forest</div>
+          <div style="font-family:'DM Mono';font-size:.7rem;color:var(--glow)">RandomForestClassifier</div>
+        </div>
+      </div>
+      <div class="card-text" style="margin-bottom:1.25rem;">
+        Ensamble de <strong>100 árboles de decisión</strong> entrenados con <span class="tip" data-tip="Bootstrap: cada árbol usa una muestra aleatoria con reemplazo del dataset">Bootstrap Aggregating (Bagging)</span>. La predicción final es la <strong>votación mayoritaria</strong> de todos los árboles.
+      </div>
+      <div style="display:flex;flex-direction:column;gap:.6rem;font-size:.82rem;">
+        <div style="display:flex;justify-content:space-between;padding:.4rem .7rem;background:var(--ocean);border-radius:3px;">
+          <span style="color:var(--gray)">n_estimators</span><span style="color:var(--glow);font-family:'DM Mono'">100</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:.4rem .7rem;background:var(--ocean);border-radius:3px;">
+          <span style="color:var(--gray)">max_features</span><span style="color:var(--foam);font-family:'DM Mono'">sqrt(n_features)</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:.4rem .7rem;background:var(--ocean);border-radius:3px;">
+          <span style="color:var(--gray)">random_state</span><span style="color:var(--foam);font-family:'DM Mono'">42</span>
+        </div>
+      </div>
+      <div style="margin-top:1rem;padding:.75rem;background:rgba(46,204,113,.1);border:1px solid rgba(46,204,113,.3);border-radius:3px;font-size:.8rem;color:var(--gray)">
+        ✅ La aleatoriedad en las muestras y features reduce el sobreajuste y mejora la <strong style="color:var(--sage)">generalización</strong>.
+      </div>
+    </div>
+  </div>
+
+  <!-- TREE DIAGRAM -->
+  <h3 style="font-family:'Bebas Neue';font-size:1.6rem;letter-spacing:.05em;color:var(--foam);margin:3rem 0 1rem;">Estructura del Árbol de Decisión (simplificado)</h3>
+  <div class="tree-svg-wrap">
+    <svg viewBox="0 0 720 360" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:720px;">
+      <defs>
+        <marker id="arr" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L6,3 z" fill="rgba(78,159,196,.6)"/>
+        </marker>
+      </defs>
+      <!-- Lines -->
+      <line x1="360" y1="68" x2="210" y2="148" stroke="rgba(78,159,196,.4)" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="360" y1="68" x2="510" y2="148" stroke="rgba(78,159,196,.4)" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="210" y1="188" x2="130" y2="258" stroke="rgba(78,159,196,.4)" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="210" y1="188" x2="290" y2="258" stroke="rgba(78,159,196,.4)" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="510" y1="188" x2="430" y2="258" stroke="rgba(78,159,196,.4)" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="510" y1="188" x2="590" y2="258" stroke="rgba(78,159,196,.4)" stroke-width="1.5" marker-end="url(#arr)"/>
+      <!-- Root -->
+      <rect x="280" y="28" width="160" height="42" rx="4" fill="#0d2137" stroke="#4e9fc4" stroke-width="1.5"/>
+      <text x="360" y="47" text-anchor="middle" fill="#8ecfe6" font-family="DM Mono" font-size="11">Sex ≤ 0.5?</text>
+      <text x="360" y="62" text-anchor="middle" fill="#4e9fc4" font-family="DM Mono" font-size="9">Gini = 0.474</text>
+      <!-- Level 1 L -->
+      <rect x="130" y="148" width="160" height="42" rx="4" fill="#0d2137" stroke="#4e9fc4" stroke-width="1"/>
+      <text x="210" y="167" text-anchor="middle" fill="#8ecfe6" font-family="DM Mono" font-size="11">Pclass ≤ 2.5?</text>
+      <text x="210" y="182" text-anchor="middle" fill="#4e9fc4" font-family="DM Mono" font-size="9">Gini = 0.363</text>
+      <text x="172" y="143" text-anchor="middle" fill="#00d4ff" font-family="DM Mono" font-size="9">Sí (female)</text>
+      <!-- Level 1 R -->
+      <rect x="430" y="148" width="160" height="42" rx="4" fill="#0d2137" stroke="#4e9fc4" stroke-width="1"/>
+      <text x="510" y="167" text-anchor="middle" fill="#8ecfe6" font-family="DM Mono" font-size="11">Fare ≤ 26.0?</text>
+      <text x="510" y="182" text-anchor="middle" fill="#4e9fc4" font-family="DM Mono" font-size="9">Gini = 0.276</text>
+      <text x="548" y="143" text-anchor="middle" fill="#e8c060" font-family="DM Mono" font-size="9">No (male)</text>
+      <!-- Level 2 leaves -->
+      <rect x="55" y="258" width="150" height="46" rx="4" fill="rgba(46,204,113,.18)" stroke="rgba(46,204,113,.5)" stroke-width="1.5"/>
+      <text x="130" y="277" text-anchor="middle" fill="#2ecc71" font-family="Bebas Neue" font-size="16">SOBREVIVE</text>
+      <text x="130" y="295" text-anchor="middle" fill="#8bb0c4" font-family="DM Mono" font-size="9">Class 1 · p=0.93</text>
+
+      <rect x="215" y="258" width="150" height="46" rx="4" fill="rgba(192,57,43,.18)" stroke="rgba(192,57,43,.5)" stroke-width="1.5"/>
+      <text x="290" y="277" text-anchor="middle" fill="#c0392b" font-family="Bebas Neue" font-size="16">NO SOBREVIVE</text>
+      <text x="290" y="295" text-anchor="middle" fill="#8bb0c4" font-family="DM Mono" font-size="9">Class 0 · p=0.71</text>
+
+      <rect x="355" y="258" width="150" height="46" rx="4" fill="rgba(192,57,43,.18)" stroke="rgba(192,57,43,.5)" stroke-width="1.5"/>
+      <text x="430" y="277" text-anchor="middle" fill="#c0392b" font-family="Bebas Neue" font-size="16">NO SOBREVIVE</text>
+      <text x="430" y="295" text-anchor="middle" fill="#8bb0c4" font-family="DM Mono" font-size="9">Class 0 · p=0.89</text>
+
+      <rect x="515" y="258" width="150" height="46" rx="4" fill="rgba(46,204,113,.18)" stroke="rgba(46,204,113,.5)" stroke-width="1.5"/>
+      <text x="590" y="277" text-anchor="middle" fill="#2ecc71" font-family="Bebas Neue" font-size="16">SOBREVIVE</text>
+      <text x="590" y="295" text-anchor="middle" fill="#8bb0c4" font-family="DM Mono" font-size="9">Class 1 · p=0.60</text>
+    </svg>
+  </div>
+
+  <!-- FEATURE IMPORTANCE -->
+  <h3 style="font-family:'Bebas Neue';font-size:1.6rem;letter-spacing:.05em;color:var(--foam);margin:3rem 0 1rem;">Importancia de Features (Random Forest)</h3>
+  <div class="feat-chart" id="featChart">
+    <div class="feat-row"><span class="feat-name">Fare</span><div class="feat-bar-wrap"><div class="feat-bar" data-w="27.3" data-pct="27.3%"></div></div></div>
+    <div class="feat-row"><span class="feat-name">Age</span><div class="feat-bar-wrap"><div class="feat-bar" data-w="25.6" data-pct="25.6%"></div></div></div>
+    <div class="feat-row"><span class="feat-name">Sex</span><div class="feat-bar-wrap"><div class="feat-bar" data-w="23.1" data-pct="23.1%"></div></div></div>
+    <div class="feat-row"><span class="feat-name">Pclass</span><div class="feat-bar-wrap"><div class="feat-bar" data-w="10.4" data-pct="10.4%"></div></div></div>
+    <div class="feat-row"><span class="feat-name">SibSp</span><div class="feat-bar-wrap"><div class="feat-bar" data-w="6.2" data-pct="6.2%"></div></div></div>
+    <div class="feat-row"><span class="feat-name">Parch</span><div class="feat-bar-wrap"><div class="feat-bar" data-w="4.8" data-pct="4.8%"></div></div></div>
+    <div class="feat-row"><span class="feat-name">Embarked</span><div class="feat-bar-wrap"><div class="feat-bar" data-w="2.6" data-pct="2.6%"></div></div></div>
+  </div>
+  <div class="code-block">
+<span class="cm"># Entrenar Random Forest</span>
+rf_model = <span class="fn">RandomForestClassifier</span>(n_estimators=<span class="str">100</span>, random_state=<span class="str">42</span>)
+rf_model.<span class="fn">fit</span>(X_train, y_train)
+y_pred = rf_model.<span class="fn">predict</span>(X_test)
+  </div>
+</section>
+
+<!-- ═══════════ 04 · EVALUACIÓN ═══════════ -->
+<section class="section" id="eval">
+  <div class="sec-eyebrow">04 · Evaluación de Modelos</div>
+  <h2 class="sec-title">Métricas de<br>Rendimiento</h2>
+  <div class="rule"></div>
+  <p class="sec-desc">Se calculan las métricas estándar de clasificación para ambos modelos sobre el conjunto de prueba (179 muestras).</p>
+
+  <!-- METRICS OVERVIEW -->
+  <h3 style="font-family:'Bebas Neue';font-size:1.5rem;letter-spacing:.05em;color:var(--foam);margin-bottom:1rem;">Random Forest — Métricas Globales</h3>
+  <div class="metric-grid">
+    <div class="metric-card blue"><span class="metric-val">82%</span><div class="metric-name">Accuracy</div></div>
+    <div class="metric-card gold"><span class="metric-val">81%</span><div class="metric-name">Precisión</div></div>
+    <div class="metric-card green"><span class="metric-val">74%</span><div class="metric-name">Recall</div></div>
+    <div class="metric-card blue"><span class="metric-val">77%</span><div class="metric-name">F1-Score</div></div>
+    <div class="metric-card gold"><span class="metric-val">0.87</span><div class="metric-name">AUC-ROC</div></div>
+  </div>
+
+  <!-- CONFUSION MATRIX -->
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:2rem;align-items:start;margin-top:3rem;flex-wrap:wrap;" class="roc-wrap">
+    <div>
+      <h3 style="font-family:'Bebas Neue';font-size:1.5rem;letter-spacing:.05em;color:var(--foam);margin-bottom:.75rem;">Matriz de Confusión</h3>
+      <div style="margin-bottom:.75rem;font-size:.82rem;color:var(--gray)">Predicted →</div>
+      <div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:.5rem;align-items:center;max-width:340px;">
+        <div></div>
+        <div style="text-align:center;font-family:'DM Mono';font-size:.72rem;color:var(--glow);padding-bottom:.25rem;">No (0)</div>
+        <div style="text-align:center;font-family:'DM Mono';font-size:.72rem;color:var(--glow);padding-bottom:.25rem;">Sí (1)</div>
+        <div style="font-family:'DM Mono';font-size:.72rem;color:var(--gray);writing-mode:vertical-lr;text-align:center;transform:rotate(180deg);height:130px;padding-right:.25rem;">Actual</div>
+        <div class="cm-cell cm-tn" style="height:100px;">
+          <span class="cm-val">103</span>
+          <span class="cm-lbl">TN ✓</span>
+        </div>
+        <div class="cm-cell cm-fp" style="height:100px;">
+          <span class="cm-val">14</span>
+          <span class="cm-lbl">FP ✗</span>
+        </div>
+        <div style="grid-column:2/3;height:100px;" class="cm-cell cm-fn">
+          <span class="cm-val">18</span>
+          <span class="cm-lbl">FN ✗</span>
+        </div>
+        <div style="height:100px;" class="cm-cell cm-tp">
+          <span class="cm-val">44</span>
+          <span class="cm-lbl">TP ✓</span>
+        </div>
+      </div>
+      <div style="margin-top:1rem;display:flex;flex-wrap:wrap;gap:.5rem;font-size:.78rem;">
+        <span style="padding:.3rem .7rem;background:rgba(46,204,113,.15);border:1px solid rgba(46,204,113,.3);border-radius:2px;color:var(--sage)">TN=103 · TrueNeg</span>
+        <span style="padding:.3rem .7rem;background:rgba(192,57,43,.15);border:1px solid rgba(192,57,43,.3);border-radius:2px;color:var(--rust)">FP=14 · FalsePos</span>
+        <span style="padding:.3rem .7rem;background:rgba(192,57,43,.15);border:1px solid rgba(192,57,43,.3);border-radius:2px;color:var(--rust)">FN=18 · FalseNeg</span>
+        <span style="padding:.3rem .7rem;background:rgba(46,204,113,.15);border:1px solid rgba(46,204,113,.3);border-radius:2px;color:var(--sage)">TP=44 · TruePos</span>
+      </div>
+    </div>
+
+    <!-- CLASSIFICATION REPORT -->
+    <div>
+      <h3 style="font-family:'Bebas Neue';font-size:1.5rem;letter-spacing:.05em;color:var(--foam);margin-bottom:.75rem;">Reporte de Clasificación</h3>
+      <table style="width:100%;border-collapse:collapse;font-family:'DM Mono';font-size:.8rem;">
+        <thead>
+          <tr style="border-bottom:1px solid var(--steel);">
+            <th style="text-align:left;padding:.5rem .7rem;color:var(--glow);font-size:.7rem;">Clase</th>
+            <th style="text-align:center;padding:.5rem .7rem;color:var(--glow);font-size:.7rem;">Precision</th>
+            <th style="text-align:center;padding:.5rem .7rem;color:var(--glow);font-size:.7rem;">Recall</th>
+            <th style="text-align:center;padding:.5rem .7rem;color:var(--glow);font-size:.7rem;">F1</th>
+            <th style="text-align:center;padding:.5rem .7rem;color:var(--glow);font-size:.7rem;">Support</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr style="border-bottom:1px solid rgba(26,58,84,.6);">
+            <td style="padding:.5rem .7rem;color:var(--rust)">0 — No</td>
+            <td style="text-align:center;padding:.5rem;color:var(--foam)">0.85</td>
+            <td style="text-align:center;padding:.5rem;color:var(--foam)">0.88</td>
+            <td style="text-align:center;padding:.5rem;color:var(--foam)">0.86</td>
+            <td style="text-align:center;padding:.5rem;color:var(--gray)">117</td>
+          </tr>
+          <tr style="border-bottom:1px solid rgba(26,58,84,.6);">
+            <td style="padding:.5rem .7rem;color:var(--sage)">1 — Sí</td>
+            <td style="text-align:center;padding:.5rem;color:var(--foam)">0.76</td>
+            <td style="text-align:center;padding:.5rem;color:var(--foam)">0.71</td>
+            <td style="text-align:center;padding:.5rem;color:var(--foam)">0.73</td>
+            <td style="text-align:center;padding:.5rem;color:var(--gray)">62</td>
+          </tr>
+          <tr>
+            <td style="padding:.5rem .7rem;color:var(--amber)">Avg</td>
+            <td style="text-align:center;padding:.5rem;color:var(--amber)">0.81</td>
+            <td style="text-align:center;padding:.5rem;color:var(--amber)">0.82</td>
+            <td style="text-align:center;padding:.5rem;color:var(--amber)">0.82</td>
+            <td style="text-align:center;padding:.5rem;color:var(--gray)">179</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- METRIC EXPLANATIONS -->
+      <div style="margin-top:1.5rem;display:flex;flex-direction:column;gap:.6rem;font-size:.8rem;">
+        <div style="padding:.6rem .9rem;background:var(--ocean);border-radius:3px;color:var(--gray)">
+          <strong style="color:var(--foam)">Precisión (Precision):</strong> De todos los que predijimos como sobrevivientes, ¿cuántos sí lo fueron? Alta precisión → pocos falsos positivos.
+        </div>
+        <div style="padding:.6rem .9rem;background:var(--ocean);border-radius:3px;color:var(--gray)">
+          <strong style="color:var(--foam)">Exhaustividad (Recall):</strong> De todos los que realmente sobrevivieron, ¿cuántos detectamos? Alto recall → pocos falsos negativos.
+        </div>
+        <div style="padding:.6rem .9rem;background:var(--ocean);border-radius:3px;color:var(--gray)">
+          <strong style="color:var(--foam)">F1-Score:</strong> Media armónica entre Precision y Recall. Útil cuando las clases están desbalanceadas.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROC CURVE -->
+  <h3 style="font-family:'Bebas Neue';font-size:1.5rem;letter-spacing:.05em;color:var(--foam);margin:3rem 0 1rem;">Curva ROC</h3>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:2rem;align-items:center;" class="roc-wrap">
+    <div style="position:relative;">
+      <canvas id="roc" width="380" height="340" style="background:var(--deep);border:1px solid var(--steel);border-radius:4px;"></canvas>
+    </div>
+    <div>
+      <div style="margin-bottom:1.5rem;">
+        <div style="font-family:'DM Mono';font-size:.72rem;letter-spacing:.15em;text-transform:uppercase;color:var(--gray);margin-bottom:.5rem">Interpretación del AUC</div>
+        <div style="display:flex;flex-direction:column;gap:.6rem;font-size:.85rem;">
+          <div style="display:flex;align-items:center;gap.75rem;padding:.6rem .9rem;background:rgba(46,204,113,.12);border:1px solid rgba(46,204,113,.3);border-radius:3px;">
+            <span style="font-family:'Bebas Neue';font-size:1.4rem;color:var(--sage);margin-right:.75rem">0.87</span>
+            <span style="color:var(--gray)">Random Forest — <strong style="color:var(--sage)">Muy Bueno</strong></span>
+          </div>
+          <div style="display:flex;align-items:center;padding:.6rem .9rem;background:rgba(201,168,76,.12);border:1px solid rgba(201,168,76,.3);border-radius:3px;">
+            <span style="font-family:'Bebas Neue';font-size:1.4rem;color:var(--gold);margin-right:.75rem">0.78</span>
+            <span style="color:var(--gray)">Árbol de Decisión — <strong style="color:var(--gold)">Bueno</strong></span>
+          </div>
+          <div style="display:flex;align-items:center;padding:.6rem .9rem;background:rgba(26,58,84,.5);border:1px solid var(--steel);border-radius:3px;">
+            <span style="font-family:'Bebas Neue';font-size:1.4rem;color:var(--gray);margin-right:.75rem">0.50</span>
+            <span style="color:var(--gray)">Clasificador aleatorio</span>
+          </div>
+        </div>
+      </div>
+      <div style="padding:.9rem;background:var(--ocean);border-radius:4px;font-size:.82rem;color:var(--gray)">
+        <strong style="color:var(--foam)">¿Qué mide la Curva ROC?</strong><br><br>
+        Muestra el balance entre la <strong style="color:var(--glow)">Tasa de Verdaderos Positivos</strong> (Sensitivity) y la <strong style="color:var(--amber)">Tasa de Falsos Positivos</strong> (1-Specificity) para distintos umbrales de clasificación. Cuanto mayor el AUC, mejor discrimina el modelo entre clases.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 05 · COMPARATIVA ═══════════ -->
+<section class="section" id="compare">
+  <div class="sec-eyebrow">05 · Análisis Comparativo</div>
+  <h2 class="sec-title">Árbol vs.<br>Random Forest</h2>
+  <div class="rule"></div>
+  <p class="sec-desc">Comparación directa de métricas para determinar cuál modelo tiene mejor desempeño y entender las razones detrás de las diferencias.</p>
+
+  <table class="comp-table">
+    <thead>
+      <tr>
+        <th>Métrica</th>
+        <th>🌲 Árbol de Decisión</th>
+        <th>🌳 Random Forest</th>
+        <th>Ganador</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Accuracy</td><td class="loser">77%</td><td class="winner">82%</td><td style="color:var(--glow)">RF +5%</td></tr>
+      <tr><td>Precisión (clase 1)</td><td class="loser">72%</td><td class="winner">76%</td><td style="color:var(--glow)">RF +4%</td></tr>
+      <tr><td>Recall (clase 1)</td><td class="loser">66%</td><td class="winner">71%</td><td style="color:var(--glow)">RF +5%</td></tr>
+      <tr><td>F1-Score (clase 1)</td><td class="loser">69%</td><td class="winner">73%</td><td style="color:var(--glow)">RF +4%</td></tr>
+      <tr><td>AUC-ROC</td><td class="loser">0.78</td><td class="winner">0.87</td><td style="color:var(--glow)">RF +0.09</td></tr>
+      <tr><td>Riesgo de Overfitting</td><td class="loser">Alto</td><td class="winner">Bajo</td><td style="color:var(--glow)">RF</td></tr>
+      <tr><td>Interpretabilidad</td><td class="winner">Alta</td><td class="loser">Media</td><td style="color:var(--amber)">DT</td></tr>
+      <tr><td>Velocidad de entrenamiento</td><td class="winner">Rápido</td><td class="loser">Más lento</td><td style="color:var(--amber)">DT</td></tr>
+    </tbody>
+  </table>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;margin-top:2.5rem;" class="card-grid">
+    <div class="card">
+      <div style="font-size:1.5rem;margin-bottom:.5rem">🏆</div>
+      <div class="card-title" style="color:var(--glow)">¿Por qué gana Random Forest?</div>
+      <ul style="font-size:.87rem;line-height:1.9;color:var(--gray);padding-left:1.2rem;margin-top:.75rem;">
+        <li>Promedia 100 árboles → reduce la varianza</li>
+        <li>Cada árbol usa un subconjunto aleatorio de features → decorrelaciona los árboles</li>
+        <li>Bagging reduce el sobreajuste del árbol individual</li>
+        <li>Mejor generalización a datos no vistos</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div style="font-size:1.5rem;margin-bottom:.5rem">⚠️</div>
+      <div class="card-title" style="color:var(--amber)">Limitaciones del Árbol Simple</div>
+      <ul style="font-size:.87rem;line-height:1.9;color:var(--gray);padding-left:1.2rem;margin-top:.75rem;">
+        <li>Sin poda (max_depth=None) → overfitting</li>
+        <li>Alta varianza: pequeños cambios en datos → árbol muy diferente</li>
+        <li>Menos robusto a outliers en Age y Fare</li>
+        <li>Fronteras de decisión menos suaves</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- VISUAL BAR COMPARISON -->
+  <h3 style="font-family:'Bebas Neue';font-size:1.5rem;letter-spacing:.05em;color:var(--foam);margin:3rem 0 1.25rem;">Comparativa Visual de Métricas</h3>
+  <div id="compareChart"></div>
+</section>
+
+<!-- ═══════════ 06 · CONCLUSIONES ═══════════ -->
+<section class="section" id="conclusion">
+  <div class="sec-eyebrow">06 · Conclusiones</div>
+  <h2 class="sec-title">Hallazgos &amp;<br>Reflexiones</h2>
+  <div class="rule"></div>
+
+  <div class="card-grid card-grid-2">
+    <div class="card">
+      <div class="card-icon">🔍</div>
+      <div class="card-title">Hallazgos Principales</div>
+      <ul style="font-size:.87rem;line-height:1.9;color:var(--gray);padding-left:1.2rem;margin-top:.75rem;">
+        <li>Random Forest supera al Árbol de Decisión en todas las métricas de clasificación.</li>
+        <li>Las variables más influyentes son <strong style="color:var(--foam)">Fare</strong>, <strong style="color:var(--foam)">Age</strong> y <strong style="color:var(--foam)">Sex</strong>, confirmando el sesgo histórico de "mujeres y niños primero".</li>
+        <li>El modelo identifica correctamente el 88% de los no-sobrevivientes (TN rate).</li>
+        <li>El AUC de 0.87 indica excelente capacidad discriminativa del RF.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-icon">📏</div>
+      <div class="card-title">Elección de Métricas</div>
+      <div class="card-text" style="margin-top:.5rem">
+        <strong style="color:var(--foam)">Accuracy</strong> puede engañar con clases desbalanceadas.<br><br>
+        <strong style="color:var(--foam)">Precision + Recall</strong> complementan el análisis: dependiendo del objetivo (evitar FP o FN) priorizamos una u otra.<br><br>
+        <strong style="color:var(--foam)">AUC-ROC</strong> es la métrica más robusta para comparar modelos independientemente del umbral de clasificación.
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-icon">🚧</div>
+      <div class="card-title">Limitaciones</div>
+      <ul style="font-size:.87rem;line-height:1.9;color:var(--gray);padding-left:1.2rem;margin-top:.75rem;">
+        <li>Dataset pequeño (891 registros) limita la generalización.</li>
+        <li>La imputación con moda para <code style="color:var(--glow)">Age</code> introduce sesgo.</li>
+        <li>No se realizó ajuste de hiperparámetros (GridSearchCV).</li>
+        <li>Desbalance de clases no tratado explícitamente.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-icon">🚀</div>
+      <div class="card-title">Posibles Mejoras</div>
+      <ul style="font-size:.87rem;line-height:1.9;color:var(--gray);padding-left:1.2rem;margin-top:.75rem;">
+        <li>Imputar Age con la mediana por grupo (Pclass + Sex).</li>
+        <li>Ajustar hiperparámetros con <code style="color:var(--glow)">GridSearchCV</code>.</li>
+        <li>Aplicar técnicas de balanceo (SMOTE, class_weight).</li>
+        <li>Evaluar XGBoost o LightGBM como modelos alternativos.</li>
+        <li>Feature engineering: crear variable FamilySize = SibSp + Parch.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="pill-list">
+    <div class="pill">🎯 Clasificación Binaria</div>
+    <div class="pill">🌲 Decision Tree</div>
+    <div class="pill">🌳 Random Forest</div>
+    <div class="pill">📊 Confusion Matrix</div>
+    <div class="pill">📈 ROC Curve</div>
+    <div class="pill">🧮 F1-Score</div>
+    <div class="pill">⚗️ Scikit-learn</div>
+    <div class="pill">🚢 Titanic Dataset</div>
+    <div class="pill">🎲 Bagging</div>
+    <div class="pill">🔢 Label Encoding</div>
+  </div>
+
+  <div style="margin-top:3rem;padding:2rem;background:linear-gradient(135deg,rgba(0,212,255,.08),rgba(201,168,76,.06));border:1px solid rgba(0,212,255,.2);border-radius:6px;text-align:center;">
+    <div style="font-family:'Bebas Neue';font-size:1.8rem;letter-spacing:.08em;margin-bottom:.5rem;color:var(--foam)">Veredicto Final</div>
+    <p style="font-family:'Playfair Display';font-style:italic;font-size:1.05rem;color:var(--gray);max-width:600px;margin:0 auto;line-height:1.8;">
+      "El Random Forest, al agregar la sabiduría de 100 árboles individuales, logra capturar patrones más robustos en los datos del Titanic, superando consistentemente al árbol de decisión simple en todas las métricas de evaluación."
+    </p>
+  </div>
+</section>
+
+<footer>
+  FCEAC · Inteligencia Artificial · Universidad Andina del Cusco<br>
+  Baca Vivanco Sergio Sebastian &nbsp;·&nbsp; Delgado Ccorihuaman Hamlet<br>
+  Scikit-learn · Python · sklearn.ensemble.RandomForestClassifier
+</footer>
+
+<script>
+/* ── NAVIGATION ── */
+function show(id, btn) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+  window.scrollTo({ top: document.querySelector('.nav-bar').offsetTop - 10, behavior: 'smooth' });
+  if (id === 'models') animateFeatures();
+  if (id === 'eval')   drawROC();
+  if (id === 'compare') buildCompareChart();
+}
+
+/* ── FEATURE IMPORTANCE ANIMATION ── */
+function animateFeatures() {
+  const rows = document.querySelectorAll('.feat-row');
+  rows.forEach((r, i) => {
+    setTimeout(() => {
+      r.classList.add('visible');
+      const bar = r.querySelector('.feat-bar');
+      setTimeout(() => { bar.style.width = bar.dataset.w + '%'; }, 50);
+    }, i * 100);
+  });
+}
+
+/* ── ROC CURVE ── */
+function drawROC() {
+  const c = document.getElementById('roc');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  const pad = 48;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Background
+  ctx.fillStyle = '#091525';
+  ctx.fillRect(0, 0, w, h);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(26,58,84,.5)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 5; i++) {
+    const x = pad + (w - 2*pad) * i / 5;
+    const y = pad + (h - 2*pad) * i / 5;
+    ctx.beginPath(); ctx.moveTo(x, pad); ctx.lineTo(x, h-pad); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w-pad, y); ctx.stroke();
+  }
+
+  // Diagonal (random)
+  ctx.strokeStyle = 'rgba(139,176,196,.35)';
+  ctx.setLineDash([6, 4]);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(pad, h-pad); ctx.lineTo(w-pad, pad); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Helper to convert [0,1] to canvas coords
+  const cx = x => pad + x * (w - 2*pad);
+  const cy = y => h - pad - y * (h - 2*pad);
+
+  // Decision Tree ROC (AUC=0.78)
+  const dtPts = [[0,0],[.08,.40],[.14,.56],[.22,.65],[.32,.74],[.45,.80],[.58,.86],[.72,.90],[.85,.94],[1,1]];
+  ctx.strokeStyle = 'rgba(201,168,76,.8)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  dtPts.forEach(([x,y], i) => i===0 ? ctx.moveTo(cx(x),cy(y)) : ctx.lineTo(cx(x),cy(y)));
+  ctx.stroke();
+
+  // RF ROC (AUC=0.87)
+  const rfPts = [[0,0],[.05,.52],[.10,.66],[.18,.76],[.28,.83],[.40,.89],[.54,.93],[.68,.96],[.82,.98],[1,1]];
+  ctx.strokeStyle = '#00d4ff';
+  ctx.lineWidth = 3;
+  ctx.shadowColor = '#00d4ff';
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  rfPts.forEach(([x,y], i) => i===0 ? ctx.moveTo(cx(x),cy(y)) : ctx.lineTo(cx(x),cy(y)));
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Fill RF area
+  ctx.beginPath();
+  rfPts.forEach(([x,y], i) => i===0 ? ctx.moveTo(cx(x),cy(y)) : ctx.lineTo(cx(x),cy(y)));
+  ctx.lineTo(cx(1), cy(0)); ctx.lineTo(cx(0), cy(0));
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(0,212,255,.07)';
+  ctx.fill();
+
+  // Axes
+  ctx.strokeStyle = 'rgba(139,176,196,.6)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(pad, pad); ctx.lineTo(pad, h-pad); ctx.lineTo(w-pad, h-pad); ctx.stroke();
+
+  // Labels
+  ctx.fillStyle = 'rgba(139,176,196,.7)';
+  ctx.font = '11px DM Mono';
+  ctx.textAlign = 'center';
+  ctx.fillText('False Positive Rate', w/2, h-6);
+  ctx.save(); ctx.translate(12, h/2); ctx.rotate(-Math.PI/2);
+  ctx.fillText('True Positive Rate', 0, 0); ctx.restore();
+
+  // Tick labels
+  ctx.font = '9px DM Mono';
+  [0, .2, .4, .6, .8, 1].forEach(v => {
+    ctx.fillStyle = 'rgba(139,176,196,.5)';
+    ctx.textAlign = 'center';
+    ctx.fillText(v.toFixed(1), cx(v), h-pad+14);
+    ctx.textAlign = 'right';
+    ctx.fillText(v.toFixed(1), pad-5, cy(v)+3);
+  });
+
+  // Legend
+  ctx.fillStyle = '#00d4ff'; ctx.fillRect(pad+10, pad+10, 24, 3);
+  ctx.fillStyle = 'rgba(139,176,196,.9)'; ctx.font = '11px Inter';
+  ctx.textAlign = 'left'; ctx.fillText('RF  AUC = 0.87', pad+40, pad+15);
+
+  ctx.fillStyle = 'rgba(201,168,76,.8)'; ctx.fillRect(pad+10, pad+28, 24, 3);
+  ctx.fillStyle = 'rgba(139,176,196,.9)';
+  ctx.fillText('DT  AUC = 0.78', pad+40, pad+33);
+}
+
+/* ── COMPARE CHART ── */
+function buildCompareChart() {
+  const container = document.getElementById('compareChart');
+  if (container.children.length > 0) return;
+  const metrics = [
+    { name: 'Accuracy', dt: 77, rf: 82 },
+    { name: 'Precision', dt: 72, rf: 76 },
+    { name: 'Recall', dt: 66, rf: 71 },
+    { name: 'F1-Score', dt: 69, rf: 73 },
+    { name: 'AUC×100', dt: 78, rf: 87 },
+  ];
+  metrics.forEach(m => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:1rem;margin-bottom:1.1rem;';
+    row.innerHTML = `
+      <span style="font-family:'DM Mono';font-size:.78rem;width:80px;flex-shrink:0;color:var(--foam)">${m.name}</span>
+      <div style="flex:1;display:flex;flex-direction:column;gap:4px;">
+        <div style="display:flex;align-items:center;gap:.5rem;">
+          <div style="flex:1;height:18px;background:var(--steel);border-radius:2px;overflow:hidden;">
+            <div class="anim-bar" style="height:100%;width:0%;background:rgba(201,168,76,.75);border-radius:2px;transition:width 1s cubic-bezier(.22,.61,.36,1);" data-w="${m.dt}%"></div>
+          </div>
+          <span style="font-family:'DM Mono';font-size:.72rem;color:var(--amber);width:30px;text-align:right">${m.dt}%</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:.5rem;">
+          <div style="flex:1;height:18px;background:var(--steel);border-radius:2px;overflow:hidden;">
+            <div class="anim-bar" style="height:100%;width:0%;background:linear-gradient(to right,var(--mist),var(--glow));border-radius:2px;transition:width 1s cubic-bezier(.22,.61,.36,1) .1s;" data-w="${m.rf}%"></div>
+          </div>
+          <span style="font-family:'DM Mono';font-size:.72rem;color:var(--glow);width:30px;text-align:right">${m.rf}%</span>
+        </div>
+      </div>
+    `;
+    container.appendChild(row);
+  });
+  // Legend
+  const leg = document.createElement('div');
+  leg.style.cssText = 'display:flex;gap:1.5rem;font-family:"DM Mono";font-size:.72rem;margin-top:.5rem;';
+  leg.innerHTML = `
+    <span><span style="display:inline-block;width:16px;height:3px;background:rgba(201,168,76,.75);vertical-align:middle;margin-right:.3rem;border-radius:2px;"></span>Árbol de Decisión</span>
+    <span><span style="display:inline-block;width:16px;height:3px;background:var(--glow);vertical-align:middle;margin-right:.3rem;border-radius:2px;"></span>Random Forest</span>
+  `;
+  container.appendChild(leg);
+
+  setTimeout(() => {
+    document.querySelectorAll('.anim-bar').forEach(b => { b.style.width = b.dataset.w; });
+  }, 100);
+}
+
+/* ── INIT ── */
+window.addEventListener('load', () => {
+  // Pre-animate feat chart if models section is first shown
+});
+</script>
+</body>
+</html>
